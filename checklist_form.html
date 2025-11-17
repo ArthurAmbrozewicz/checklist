@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checklist - Plano de Riscos</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="nav-links">
+            <a href="relatorio.php" class="btn-relatorio">📊 Ver Relatório</a>
+        </div>
+        
+        <h1>Auditoria do Plano de Riscos</h1>
+        <p class="subtitle">Preencha o checklist abaixo para cada item</p>
+        
+        <form id="checklistForm" method="POST" action="registrar_nc.php" enctype="multipart/form-data">
+            <div id="checklistContainer"></div>
+            
+            <div class="form-actions">
+                <button type="submit" id="btnFinalizar" class="btn-primary">Finalizar Auditoria</button>
+            </div>
+        </form>
+        
+        <div id="loading" class="loading">Carregando checklist...</div>
+        <div id="error" class="error" style="display: none;"></div>
+    </div>
+
+    <script>
+        // Carregar checklist ao iniciar a página
+        document.addEventListener('DOMContentLoaded', function() {
+            carregarChecklist();
+        });
+
+        function carregarChecklist() {
+            const container = document.getElementById('checklistContainer');
+            const loading = document.getElementById('loading');
+            const error = document.getElementById('error');
+            
+            loading.style.display = 'block';
+            container.innerHTML = '';
+            error.style.display = 'none';
+            
+            fetch('auditoria.php')
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Erro ao carregar checklist');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    loading.style.display = 'none';
+                    gerarFormulario(data);
+                })
+                .catch(err => {
+                    loading.style.display = 'none';
+                    error.style.display = 'block';
+                    error.textContent = 'Erro: ' + err.message;
+                });
+        }
+
+        function gerarFormulario(checklist) {
+            const container = document.getElementById('checklistContainer');
+            container.innerHTML = '';
+            
+            // Ordem das categorias
+            const ordemCategorias = ['Identificação', 'Análise', 'Tratamento', 'Monitoramento', 'Comunicação'];
+            
+            ordemCategorias.forEach(categoria => {
+                if (checklist[categoria]) {
+                    const categoriaDiv = document.createElement('div');
+                    categoriaDiv.className = 'categoria';
+                    
+                    const titulo = document.createElement('h2');
+                    titulo.textContent = categoria;
+                    categoriaDiv.appendChild(titulo);
+                    
+                    checklist[categoria].forEach(item => {
+                        const itemDiv = document.createElement('div');
+                        itemDiv.className = 'item-checklist';
+                        
+                        const label = document.createElement('label');
+                        label.textContent = item.descricao;
+                        label.setAttribute('for', 'item_' + item.id);
+                        itemDiv.appendChild(label);
+                        
+                        const opcoes = document.createElement('div');
+                        opcoes.className = 'opcoes-resposta';
+                        
+                        ['SIM', 'NÃO', 'N/A'].forEach(opcao => {
+                            const radioDiv = document.createElement('div');
+                            radioDiv.className = 'radio-option';
+                            
+                            const radio = document.createElement('input');
+                            radio.type = 'radio';
+                            radio.name = 'item_' + item.id;
+                            radio.id = 'item_' + item.id + '_' + opcao;
+                            radio.value = opcao;
+                            radio.required = true;
+                            
+                            // Adicionar evento para destacar campos quando selecionar NÃO
+                            radio.addEventListener('change', function() {
+                                const camposAdicionais = itemDiv.querySelector('.campos-adicionais');
+                                if (camposAdicionais) {
+                                    if (opcao === 'NÃO') {
+                                        camposAdicionais.classList.add('destacar-nao-conforme');
+                                    } else {
+                                        camposAdicionais.classList.remove('destacar-nao-conforme');
+                                    }
+                                }
+                            });
+                            
+                            const radioLabel = document.createElement('label');
+                            radioLabel.setAttribute('for', 'item_' + item.id + '_' + opcao);
+                            radioLabel.textContent = opcao;
+                            
+                            radioDiv.appendChild(radio);
+                            radioDiv.appendChild(radioLabel);
+                            opcoes.appendChild(radioDiv);
+                        });
+                        
+                        itemDiv.appendChild(opcoes);
+                        
+                        // Campos adicionais para evidência e criticidade (sempre visíveis)
+                        const camposAdicionaisDiv = document.createElement('div');
+                        camposAdicionaisDiv.className = 'campos-adicionais';
+                        
+                        // Campo de evidência (texto)
+                        const evidenciaLabel = document.createElement('label');
+                        evidenciaLabel.textContent = 'Evidência:';
+                        evidenciaLabel.setAttribute('for', 'evidencia_' + item.id);
+                        camposAdicionaisDiv.appendChild(evidenciaLabel);
+                        
+                        const evidenciaTextarea = document.createElement('textarea');
+                        evidenciaTextarea.id = 'evidencia_' + item.id;
+                        evidenciaTextarea.name = 'evidencia_' + item.id;
+                        evidenciaTextarea.rows = 3;
+                        evidenciaTextarea.placeholder = 'Descreva a evidência...';
+                        camposAdicionaisDiv.appendChild(evidenciaTextarea);
+                        
+                        // Campo de upload de arquivo
+                        const arquivoLabel = document.createElement('label');
+                        arquivoLabel.textContent = 'Anexar arquivo:';
+                        arquivoLabel.setAttribute('for', 'arquivo_' + item.id);
+                        camposAdicionaisDiv.appendChild(arquivoLabel);
+                        
+                        const arquivoInput = document.createElement('input');
+                        arquivoInput.type = 'file';
+                        arquivoInput.id = 'arquivo_' + item.id;
+                        arquivoInput.name = 'arquivo_' + item.id;
+                        arquivoInput.accept = 'image/*,.pdf,.doc,.docx,.xls,.xlsx';
+                        camposAdicionaisDiv.appendChild(arquivoInput);
+                        
+                        // Campo de criticidade
+                        const criticidadeLabel = document.createElement('label');
+                        criticidadeLabel.textContent = 'Criticidade:';
+                        criticidadeLabel.setAttribute('for', 'criticidade_' + item.id);
+                        camposAdicionaisDiv.appendChild(criticidadeLabel);
+                        
+                        const criticidadeSelect = document.createElement('select');
+                        criticidadeSelect.id = 'criticidade_' + item.id;
+                        criticidadeSelect.name = 'criticidade_' + item.id;
+                        criticidadeSelect.required = false;
+                        
+                        const opcaoVazia = document.createElement('option');
+                        opcaoVazia.value = '';
+                        opcaoVazia.textContent = 'Selecione...';
+                        criticidadeSelect.appendChild(opcaoVazia);
+                        
+                        ['Alta', 'Média', 'Baixa'].forEach(nivel => {
+                            const opcao = document.createElement('option');
+                            opcao.value = nivel;
+                            opcao.textContent = nivel;
+                            criticidadeSelect.appendChild(opcao);
+                        });
+                        
+                        camposAdicionaisDiv.appendChild(criticidadeSelect);
+                        
+                        itemDiv.appendChild(camposAdicionaisDiv);
+                        categoriaDiv.appendChild(itemDiv);
+                    });
+                    
+                    container.appendChild(categoriaDiv);
+                }
+            });
+        }
+
+        // Calcular estatísticas antes de enviar
+        document.getElementById('checklistForm').addEventListener('submit', function(e) {
+            const formData = new FormData(this);
+            const respostas = {};
+            let totalItens = 0;
+            let itensConformes = 0;
+            let itensNaoConformes = 0;
+            
+            // Coletar todas as respostas
+            formData.forEach((valor, chave) => {
+                if (chave.startsWith('item_')) {
+                    const itemId = chave.replace('item_', '');
+                    respostas[itemId] = valor;
+                    totalItens++;
+                    
+                    if (valor === 'SIM') {
+                        itensConformes++;
+                    } else if (valor === 'NÃO') {
+                        itensNaoConformes++;
+                    }
+                }
+            });
+            
+            // Adicionar campos ocultos com estatísticas
+            const totalInput = document.createElement('input');
+            totalInput.type = 'hidden';
+            totalInput.name = 'total_itens';
+            totalInput.value = totalItens;
+            this.appendChild(totalInput);
+            
+            const conformesInput = document.createElement('input');
+            conformesInput.type = 'hidden';
+            conformesInput.name = 'itens_conformes';
+            conformesInput.value = itensConformes;
+            this.appendChild(conformesInput);
+            
+            const aderencia = ((itensConformes / totalItens) * 100).toFixed(2);
+            const aderenciaInput = document.createElement('input');
+            aderenciaInput.type = 'hidden';
+            aderenciaInput.name = 'aderencia';
+            aderenciaInput.value = aderencia;
+            this.appendChild(aderenciaInput);
+        });
+    </script>
+</body>
+</html>
+
