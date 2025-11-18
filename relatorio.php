@@ -6,25 +6,50 @@ require_once 'config.php';
 try {
     $db = conectarBanco();
     
-    // Total de itens do checklist
-    $stmt = $db->query("SELECT COUNT(*) as total FROM checklist_riscos");
-    $total_itens = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+    // Buscar a data da última auditoria
+    $stmt = $db->query("SELECT MAX(data_resposta) as ultima_auditoria FROM respostas_checklist");
+    $ultima_auditoria = $stmt->fetch(PDO::FETCH_ASSOC)['ultima_auditoria'];
     
-    // Total de NCs registradas
-    $stmt = $db->query("SELECT COUNT(*) as total FROM nao_conformidades");
-    $total_ncs = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
-    
-    // Itens conformes (total - NCs)
-    $itens_conformes = $total_itens - $total_ncs;
-    
-    // Percentual de aderência
-    $aderencia = $total_itens > 0 ? (($itens_conformes / $total_itens) * 100) : 0;
+    if ($ultima_auditoria) {
+        // Total de itens avaliados (apenas SIM e NÃO, excluindo N/A)
+        $stmt = $db->prepare("SELECT COUNT(*) as total 
+                             FROM respostas_checklist 
+                             WHERE data_resposta = ? 
+                             AND resposta IN ('SIM', 'NÃO')");
+        $stmt->execute([$ultima_auditoria]);
+        $total_itens = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+        
+        // Itens conformes (apenas respostas SIM)
+        $stmt = $db->prepare("SELECT COUNT(*) as total 
+                             FROM respostas_checklist 
+                             WHERE data_resposta = ? 
+                             AND resposta = 'SIM'");
+        $stmt->execute([$ultima_auditoria]);
+        $itens_conformes = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+        
+        // Total de NCs da última auditoria (contar respostas NÃO, que é mais confiável)
+        $stmt = $db->prepare("SELECT COUNT(*) as total 
+                             FROM respostas_checklist 
+                             WHERE data_resposta = ? 
+                             AND resposta = 'NÃO'");
+        $stmt->execute([$ultima_auditoria]);
+        $total_ncs = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+        
+        // Percentual de aderência (baseado apenas em SIM e NÃO)
+        $aderencia = $total_itens > 0 ? (($itens_conformes / $total_itens) * 100) : 0;
+    } else {
+        // Se não houver auditoria ainda
+        $total_itens = 0;
+        $itens_conformes = 0;
+        $total_ncs = 0;
+        $aderencia = 0;
+    }
     
     // NCs abertas (não buscamos o BLOB completo, apenas verificamos se existe)
     $stmt = $db->query("SELECT nc.id, nc.id_item, nc.descricao, nc.status, nc.data_abertura, nc.data_fechamento,
                                nc.evidencia, nc.evidencia_arquivo, 
                                nc.evidencia_arquivo_blob IS NOT NULL as tem_arquivo_blob,
-                               nc.criticidade, cr.categoria 
+                               nc.criticidade, nc.responsavel, nc.acao_contingencia, cr.categoria 
                         FROM nao_conformidades nc
                         JOIN checklist_riscos cr ON nc.id_item = cr.id
                         WHERE nc.status = 'Aberta'
@@ -35,7 +60,7 @@ try {
     $stmt = $db->query("SELECT nc.id, nc.id_item, nc.descricao, nc.status, nc.data_abertura, nc.data_fechamento,
                                nc.evidencia, nc.evidencia_arquivo,
                                nc.evidencia_arquivo_blob IS NOT NULL as tem_arquivo_blob,
-                               nc.criticidade, cr.categoria 
+                               nc.criticidade, nc.responsavel, nc.acao_contingencia, cr.categoria 
                         FROM nao_conformidades nc
                         JOIN checklist_riscos cr ON nc.id_item = cr.id
                         WHERE nc.status = 'Fechada'
@@ -44,15 +69,22 @@ try {
     
     // Buscar todas as respostas do checklist (última auditoria)
     // Nota: Não buscamos o BLOB completo, apenas verificamos se existe
-    $stmt = $db->query("SELECT rc.id, rc.id_item, rc.resposta, rc.evidencia, rc.evidencia_arquivo, 
-                               rc.evidencia_arquivo_blob IS NOT NULL as tem_arquivo_blob,
-                               rc.criticidade, rc.data_resposta,
-                               cr.categoria, cr.descricao as item_descricao
-                        FROM respostas_checklist rc
-                        JOIN checklist_riscos cr ON rc.id_item = cr.id
-                        WHERE rc.data_resposta = (SELECT MAX(data_resposta) FROM respostas_checklist)
-                        ORDER BY cr.categoria, cr.ordem");
-    $todas_respostas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Filtramos apenas respostas SIM e NÃO para exibição (N/A não aparece)
+    if ($ultima_auditoria) {
+        $stmt = $db->prepare("SELECT rc.id, rc.id_item, rc.resposta, rc.evidencia, rc.evidencia_arquivo, 
+                                   rc.evidencia_arquivo_blob IS NOT NULL as tem_arquivo_blob,
+                                   rc.criticidade, rc.data_resposta,
+                                   cr.categoria, cr.descricao as item_descricao
+                            FROM respostas_checklist rc
+                            JOIN checklist_riscos cr ON rc.id_item = cr.id
+                            WHERE rc.data_resposta = ?
+                            AND rc.resposta IN ('SIM', 'NÃO')
+                            ORDER BY cr.categoria, cr.ordem");
+        $stmt->execute([$ultima_auditoria]);
+        $todas_respostas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $todas_respostas = [];
+    }
     
     // Organizar respostas por categoria
     $respostas_por_categoria = [];
@@ -66,6 +98,7 @@ try {
     
 } catch (Exception $e) {
     $erro = $e->getMessage();
+    $ultima_auditoria = null;
     $total_itens = 0;
     $itens_conformes = 0;
     $total_ncs = 0;
@@ -107,10 +140,7 @@ try {
                     <div class="card-label">Itens Conformes</div>
                     <div class="card-value verde"><?php echo $itens_conformes; ?></div>
                 </div>
-                <div class="card">
-                    <div class="card-label">Itens Não Conformes</div>
-                    <div class="card-value vermelho"><?php echo $total_ncs; ?></div>
-                </div>
+                
                 <div class="card">
                     <div class="card-label">% de Aderência</div>
                     <div class="card-value <?php echo $aderencia >= 80 ? 'verde' : ($aderencia >= 60 ? 'amarelo' : 'vermelho'); ?>">
@@ -142,13 +172,15 @@ try {
                         <td><?php echo htmlspecialchars($nc['categoria']); ?></td>
                         <td><?php echo htmlspecialchars($nc['descricao']); ?></td>
                         <td>
-                            <?php if (!empty($nc['evidencia']) || !empty($nc['evidencia_arquivo']) || !empty($nc['tem_arquivo_blob'])): ?>
+                            <?php if (!empty($nc['evidencia']) || !empty($nc['evidencia_arquivo']) || !empty($nc['tem_arquivo_blob']) || !empty($nc['responsavel']) || !empty($nc['acao_contingencia'])): ?>
                                 <button class="btn-detalhes" 
                                         data-id="<?php echo htmlspecialchars($nc['id']); ?>"
                                         data-descricao="<?php echo htmlspecialchars($nc['descricao']); ?>"
                                         data-evidencia="<?php echo htmlspecialchars($nc['evidencia'] ?? ''); ?>"
                                         data-arquivo="<?php echo htmlspecialchars($nc['evidencia_arquivo'] ?? ''); ?>"
                                         data-categoria="<?php echo htmlspecialchars($nc['categoria']); ?>"
+                                        data-responsavel="<?php echo htmlspecialchars($nc['responsavel'] ?? ''); ?>"
+                                        data-acao-contingencia="<?php echo htmlspecialchars($nc['acao_contingencia'] ?? ''); ?>"
                                         data-tipo="nc"
                                         onclick="abrirModalComData(this)">
                                     Ver Detalhes
@@ -200,13 +232,15 @@ try {
                         <td><?php echo htmlspecialchars($nc['categoria']); ?></td>
                         <td><?php echo htmlspecialchars($nc['descricao']); ?></td>
                         <td>
-                            <?php if (!empty($nc['evidencia']) || !empty($nc['evidencia_arquivo']) || !empty($nc['tem_arquivo_blob'])): ?>
+                            <?php if (!empty($nc['evidencia']) || !empty($nc['evidencia_arquivo']) || !empty($nc['tem_arquivo_blob']) || !empty($nc['responsavel']) || !empty($nc['acao_contingencia'])): ?>
                                 <button class="btn-detalhes" 
                                         data-id="<?php echo htmlspecialchars($nc['id']); ?>"
                                         data-descricao="<?php echo htmlspecialchars($nc['descricao']); ?>"
                                         data-evidencia="<?php echo htmlspecialchars($nc['evidencia'] ?? ''); ?>"
                                         data-arquivo="<?php echo htmlspecialchars($nc['evidencia_arquivo'] ?? ''); ?>"
                                         data-categoria="<?php echo htmlspecialchars($nc['categoria']); ?>"
+                                        data-responsavel="<?php echo htmlspecialchars($nc['responsavel'] ?? ''); ?>"
+                                        data-acao-contingencia="<?php echo htmlspecialchars($nc['acao_contingencia'] ?? ''); ?>"
                                         data-tipo="nc"
                                         onclick="abrirModalComData(this)">
                                     Ver Detalhes
@@ -339,6 +373,14 @@ try {
                         <span id="modalArquivoNome" class="arquivo-nome"></span>
                     </div>
                 </div>
+                <div class="modal-campo" id="modalResponsavelContainer" style="display: none;">
+                    <strong>Responsável:</strong>
+                    <span id="modalResponsavel"></span>
+                </div>
+                <div class="modal-campo" id="modalAcaoContainer" style="display: none;">
+                    <strong>Ação de Contingência:</strong>
+                    <div id="modalAcao" class="modal-evidencia"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -351,6 +393,8 @@ try {
                 evidencia: button.getAttribute('data-evidencia'),
                 arquivo: button.getAttribute('data-arquivo'),
                 categoria: button.getAttribute('data-categoria'),
+                responsavel: button.getAttribute('data-responsavel'),
+                acaoContingencia: button.getAttribute('data-acao-contingencia'),
                 tipo: button.getAttribute('data-tipo')
             };
             abrirModal(dados);
@@ -375,13 +419,30 @@ try {
             const arquivoLink = document.getElementById('modalArquivoLink');
             const arquivoNome = document.getElementById('modalArquivoNome');
             if (dados.arquivo && dados.arquivo.trim() !== '') {
-                // Usar o endpoint de download do banco de dados
                 arquivoLink.href = 'download_arquivo.php?id=' + dados.id + '&tipo=' + dados.tipo;
                 arquivoLink.download = dados.arquivo;
                 arquivoNome.textContent = dados.arquivo;
                 arquivoContainer.style.display = 'block';
             } else {
                 arquivoContainer.style.display = 'none';
+            }
+            
+            const responsavelContainer = document.getElementById('modalResponsavelContainer');
+            const responsavelSpan = document.getElementById('modalResponsavel');
+            if (dados.responsavel && dados.responsavel.trim() !== '') {
+                responsavelSpan.textContent = dados.responsavel;
+                responsavelContainer.style.display = 'block';
+            } else {
+                responsavelContainer.style.display = 'none';
+            }
+            
+            const acaoContainer = document.getElementById('modalAcaoContainer');
+            const acaoDiv = document.getElementById('modalAcao');
+            if (dados.acaoContingencia && dados.acaoContingencia.trim() !== '') {
+                acaoDiv.innerHTML = dados.acaoContingencia.replace(/\n/g, '<br>');
+                acaoContainer.style.display = 'block';
+            } else {
+                acaoContainer.style.display = 'none';
             }
             
             modal.style.display = 'block';

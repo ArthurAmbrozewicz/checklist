@@ -102,11 +102,25 @@
                             // Adicionar evento para destacar campos quando selecionar NÃO
                             radio.addEventListener('change', function() {
                                 const camposAdicionais = itemDiv.querySelector('.campos-adicionais');
+                                const camposNaoConformidade = itemDiv.querySelector('.campos-nao-conformidade');
+                                
                                 if (camposAdicionais) {
                                     if (opcao === 'NÃO') {
                                         camposAdicionais.classList.add('destacar-nao-conforme');
                                     } else {
                                         camposAdicionais.classList.remove('destacar-nao-conforme');
+                                    }
+                                }
+                                
+                                if (camposNaoConformidade) {
+                                    if (opcao === 'NÃO') {
+                                        camposNaoConformidade.style.display = 'block';
+                                    } else {
+                                        camposNaoConformidade.style.display = 'none';
+                                        const responsavel = camposNaoConformidade.querySelector('input[type="text"]');
+                                        const acao = camposNaoConformidade.querySelector('textarea');
+                                        if (responsavel) responsavel.value = '';
+                                        if (acao) acao.value = '';
                                     }
                                 }
                             });
@@ -178,6 +192,36 @@
                         camposAdicionaisDiv.appendChild(criticidadeSelect);
                         
                         itemDiv.appendChild(camposAdicionaisDiv);
+                        
+                        const camposNaoConformidadeDiv = document.createElement('div');
+                        camposNaoConformidadeDiv.className = 'campos-nao-conformidade';
+                        camposNaoConformidadeDiv.style.display = 'none';
+                        
+                        const responsavelLabel = document.createElement('label');
+                        responsavelLabel.textContent = 'Responsável:';
+                        responsavelLabel.setAttribute('for', 'responsavel_' + item.id);
+                        camposNaoConformidadeDiv.appendChild(responsavelLabel);
+                        
+                        const responsavelInput = document.createElement('input');
+                        responsavelInput.type = 'text';
+                        responsavelInput.id = 'responsavel_' + item.id;
+                        responsavelInput.name = 'responsavel_' + item.id;
+                        responsavelInput.placeholder = 'Nome do responsável pela correção...';
+                        camposNaoConformidadeDiv.appendChild(responsavelInput);
+                        
+                        const acaoLabel = document.createElement('label');
+                        acaoLabel.textContent = 'Ação de Contingência:';
+                        acaoLabel.setAttribute('for', 'acao_contingencia_' + item.id);
+                        camposNaoConformidadeDiv.appendChild(acaoLabel);
+                        
+                        const acaoTextarea = document.createElement('textarea');
+                        acaoTextarea.id = 'acao_contingencia_' + item.id;
+                        acaoTextarea.name = 'acao_contingencia_' + item.id;
+                        acaoTextarea.rows = 3;
+                        acaoTextarea.placeholder = 'Descreva a ação de contingência a ser tomada...';
+                        camposNaoConformidadeDiv.appendChild(acaoTextarea);
+                        
+                        itemDiv.appendChild(camposNaoConformidadeDiv);
                         categoriaDiv.appendChild(itemDiv);
                     });
                     

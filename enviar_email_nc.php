@@ -92,11 +92,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_email'])) {
             </div>";
         }
         
-        $corpo .= "
+        if (!empty($nc['responsavel'])) {
+            $corpo .= "
             <div class='info-box'>
-                <p><strong>Ação Necessária:</strong></p>
-                <p>Por favor, analise a não conformidade e tome as medidas corretivas necessárias.</p>
-            </div>
+                <span class='label'>Responsável:</span> " . htmlspecialchars($nc['responsavel']) . "
+            </div>";
+        }
+        
+        if (!empty($nc['acao_contingencia'])) {
+            $corpo .= "
+            <div class='info-box'>
+                <span class='label'>Ação de Contingência:</span><br>
+                " . nl2br(htmlspecialchars($nc['acao_contingencia'])) . "
+            </div>";
+        }
+        
+        $corpo .= "
+            
         </div>
         <div class='footer'>
             <p>Este é um email automático do Sistema de Auditoria - Plano de Riscos</p>

@@ -57,6 +57,10 @@ try {
             
             // Separar não conformidades para registro na tabela específica
             if ($resposta === 'NÃO') {
+                // Coletar campos específicos de não conformidade
+                $responsavel = isset($_POST['responsavel_' . $id_item]) ? trim($_POST['responsavel_' . $id_item]) : '';
+                $acao_contingencia = isset($_POST['acao_contingencia_' . $id_item]) ? trim($_POST['acao_contingencia_' . $id_item]) : '';
+                
                 $naoConformidades[] = [
                     'id_item' => $id_item,
                     'evidencia' => $evidencia,
@@ -64,7 +68,9 @@ try {
                     'arquivo_nome' => $arquivo_nome,
                     'arquivo_blob' => $arquivo_blob,
                     'arquivo_tipo' => $arquivo_tipo,
-                    'arquivo_tamanho' => $arquivo_tamanho
+                    'arquivo_tamanho' => $arquivo_tamanho,
+                    'responsavel' => $responsavel,
+                    'acao_contingencia' => $acao_contingencia
                 ];
             }
         }
@@ -111,8 +117,9 @@ try {
         // Registrar cada não conformidade
         $stmt_insert = $db->prepare("INSERT INTO nao_conformidades 
                                      (id_item, descricao, status, data_abertura, evidencia, evidencia_arquivo, 
-                                      evidencia_arquivo_blob, evidencia_arquivo_tipo, evidencia_arquivo_tamanho, criticidade) 
-                                     VALUES (?, ?, 'Aberta', ?, ?, ?, ?, ?, ?, ?)");
+                                      evidencia_arquivo_blob, evidencia_arquivo_tipo, evidencia_arquivo_tamanho, 
+                                      criticidade, responsavel, acao_contingencia) 
+                                     VALUES (?, ?, 'Aberta', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         
         foreach ($naoConformidades as $nc) {
             $descricao = isset($mapa_itens[$nc['id_item']]) ? $mapa_itens[$nc['id_item']] : '';
@@ -126,7 +133,9 @@ try {
                 $nc['arquivo_blob'] ?: null,
                 $nc['arquivo_tipo'] ?: null,
                 $nc['arquivo_tamanho'] ?: null,
-                $nc['criticidade'] ?: null
+                $nc['criticidade'] ?: null,
+                $nc['responsavel'] ?: null,
+                $nc['acao_contingencia'] ?: null
             ]);
         }
     }
